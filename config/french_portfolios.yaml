@@ -1,0 +1,18 @@
+# 124 survivorship-free portfolios: 49 industries + 25 size x value + 25 size x profitability
+# + 25 size x investment (Ken French, daily, value-weighted).
+# Protocol fixed before any result on this universe was seen. Same split as industries.yaml.
+universe: french_portfolios
+report_dir: reports/french_portfolios
+data:
+  start: "1963-07-01"
+split:
+  research_start: "1970-01-01"
+  discovery_end: "1999-12-31"
+  validation_end: "2012-12-31"
+research:
+  sector_neutral: true      # rank within sort family (industries vs BM vs OP vs INV)
+  min_names: 60
+portfolio:
+  max_weight: 0.05
+  n_stat_factors: 8
+  sector_bound: 0.05

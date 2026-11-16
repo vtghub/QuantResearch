@@ -1,0 +1,11 @@
+# S&P 500 with SEC EDGAR point-in-time fundamentals. XBRL data starts ~2009-2010, so the
+# split is later than config/sp500.yaml. These dates were fixed before any fundamental
+# signal was evaluated.
+universe: sp500
+report_dir: reports/sp500_fundamentals
+data:
+  fundamentals: true
+split:
+  research_start: "2010-07-01"
+  discovery_end: "2017-12-31"
+  validation_end: "2021-12-31"

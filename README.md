@@ -1,0 +1,96 @@
+# QRP — a quant research platform on free market data
+
+Finds cross-sectional equity signals, tests whether they are real, builds risk-controlled
+long/short portfolios from the survivors and reports honestly on the result.
+
+```bash
+uv sync
+uv run qrp ingest                           # download + cache all data (~3 min, no API keys)
+uv run qrp run -c config/industries.yaml    # survivorship-free universe
+uv run qrp run -c config/sp500.yaml         # single stocks, price/volume signals
+uv run qrp run -c config/sp500_fundamentals.yaml   # + SEC EDGAR fundamentals (first run downloads ~10 min)
+uv run qrp run -c config/french_portfolios.yaml    # 124 survivorship-free portfolios
+uv run qrp trend                            # cross-asset ETF trend following (time-series)
+uv run qrp signals                          # list candidate signals
+uv run pytest                               # look-ahead and engine integrity tests
+```
+
+Each run writes `reports/<universe>/report.html` plus CSV/parquet artefacts.
+
+## Architecture
+
+```
+data/store.py        free sources -> parquet cache -> MarketData bundle
+data/edgar.py        SEC XBRL company facts -> point-in-time fundamentals panels
+signals/library.py   registry of candidate signals (sign fixed by published prior)
+signals/fundamental.py  value, quality, accrual, investment and issuance signals
+signals/transform.py universe mask, winsorised z-score, sector neutralisation
+research/evaluate.py rank-IC, quantile spreads, FDR selection, equal-weight composite
+research/stats.py    Newey-West, FF5+UMD regression, deflated Sharpe, block bootstrap
+portfolio/construct.py  PCA risk model + convex optimiser; two naive baselines
+backtest/engine.py   daily simulation: execution lag, drift, costs, borrow
+research/robustness.py  cost / execution-lag sensitivity, per-decade, permutation placebo
+trend.py             time-series trend following on ETFs (own signals + construction)
+pipeline.py          orchestration;  report/html.py  self-contained report
+config.py            every tunable choice in one place (YAML overrides in config/)
+```
+
+| Data | Source |
+|---|---|
+| Daily adjusted prices and volume | Yahoo Finance (`yfinance`) |
+| Point-in-time S&P 500 membership | github.com/fja05680/sp500 |
+| GICS sectors | Wikipedia |
+| Point-in-time fundamentals, 2009+ | SEC EDGAR XBRL company facts |
+| Stock splits | Yahoo Finance |
+| FF5 + momentum factors, 49 industry portfolios | Ken French Data Library |
+
+## Research protocol
+
+1. **Candidates declared up front.** 18 price/volume and 9 fundamental signals, each oriented by its published sign.
+2. **Three-way time split.** Selection uses the discovery window only; validation confirms;
+   holdout is reported and never used for a choice.
+3. **Multiple-testing control.** Benjamini-Hochberg at 5% on discovery IC t-stats, then
+   redundant signals (correlation > 0.7) are dropped.
+4. **No fitted weights.** Survivors are blended with equal weights.
+5. **Realistic trading.** Signal at close *t*, trade at close *t+1*, 10 bp per unit traded,
+   50 bp/yr borrow.
+6. **Alpha is measured, not assumed.** Net returns are regressed on FF5 + momentum; the
+   out-of-sample Sharpe gets a bootstrap interval and a deflated-Sharpe probability.
+
+## Known limitations
+
+- **Survivorship bias in the stock universe.** Yahoo drops most delisted tickers: only ~53%
+  of 2005 index members have data. The report quantifies this. Treat stock-level results as
+  optimistic; the industry universe is the clean cross-check.
+- **Fundamentals cover current index members only by default.** The SEC's ticker-to-CIK file
+  requires a User-Agent with contact details; without it the platform uses the CIKs Wikipedia
+  lists for today's members. Set `QRP_SEC_USER_AGENT="Your Name you@example.com"` and delete
+  `data/cache/edgar_facts.parquet` to fetch every priced ticker.
+- Fundamentals use fiscal-year flows (no trailing-twelve-month roll) and non-dimensional share
+  counts, which can be wrong for multi-class companies.
+- Industry portfolios are not directly tradable; costs there are indicative.
+- Sectors for delisted names are unknown and grouped as one bucket.
+
+## Adding a signal
+
+```python
+@signal("my_signal", "what it is and the paper that motivates its sign")
+def my_signal(md):            # md: MarketData; row t may use data up to close t only
+    return md.prices / md.prices.rolling(100).mean()
+```
+
+`tests/test_integrity.py` automatically checks every registered signal for look-ahead.
+Each added signal raises the multiple-testing bar for all the others.
+
+## Findings so far
+
+| Study | Selected on discovery | Out-of-sample net Sharpe | Alpha vs FF5 + momentum |
+|---|---|---|---|
+| S&P 500, price/volume | none | - | - |
+| S&P 500 + EDGAR fundamentals | small size (survivorship artefact) | 0.25 | t = 1.6 |
+| 49 industries | 6 momentum-type | 0.23 | t = 0.7 |
+| 124 French portfolios | 6 momentum-type | 0.25 | t = 0.6 |
+| ETF trend following | none | - | - |
+
+No study has produced statistically meaningful alpha. The consistent positive result is that
+optimised construction (risk model + turnover control) beats naive long/short books after costs.

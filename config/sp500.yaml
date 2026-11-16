@@ -1,0 +1,3 @@
+# S&P 500 constituents (point-in-time membership), Yahoo Finance prices.
+universe: sp500
+report_dir: reports/sp500
