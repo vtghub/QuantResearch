@@ -60,7 +60,9 @@ def chart_ic(res) -> str:
         ax.set_title(f"{p.capitalize()}: IC t-stat")
         ax.grid(axis="y", visible=False)
         ax.set_xlim(-6, 6)
-    fig.text(0.01, -0.02, "Blue = selected on the discovery window. A real signal keeps a positive bar in all three panels.",
+    note = ("Blue = signals fixed in advance from an earlier study." if res.cfg.research.signals_override else
+            "Blue = selected on the discovery window. A real signal keeps a positive bar in all three panels.")
+    fig.text(0.01, -0.02, note,
              fontsize=8, color=INK2)
     return _png(fig)
 
@@ -139,6 +141,7 @@ def write_report(res) -> Path:
     h: list[str] = []
     uni = {"sp500": "S&P 500 constituents (point-in-time membership, Yahoo Finance prices)",
            "industries": "Ken French 49 industry portfolios (CRSP-based, survivorship-free)",
+           "etfs": "Tradable US sector, industry and style ETFs (Yahoo Finance prices)",
            "french_portfolios": "Ken French 49 industries + 75 size/value/profitability/investment portfolios "
                                 "(CRSP-based, survivorship-free)"}[cfg.universe]
     h.append(f"<h1>Quant research report – {cfg.universe}</h1>")
@@ -157,8 +160,13 @@ def write_report(res) -> Path:
         key = "optimised"
         s, o = res.stats.loc[key], res.oos[key]
         oos = s.loc["out_of_sample"]
-        v.append(f"<p><b>Signals selected on discovery ({len(res.chosen)})</b>: {', '.join(res.chosen)}. "
-                 f"Positive IC in validation as well: {', '.join(res.confirmed) or 'none'}.</p>")
+        if cfg.research.signals_override:
+            v.append(f"<p><b>Signals fixed in advance, not selected on this data:</b> {', '.join(res.chosen)}. "
+                     f"They were chosen on a different dataset using information up to {cfg.split.discovery_end}, "
+                     "so only the validation and holdout periods here are a clean test.</p>")
+        else:
+            v.append(f"<p><b>Signals selected on discovery ({len(res.chosen)})</b>: {', '.join(res.chosen)}. "
+                     f"Positive IC in validation as well: {', '.join(res.confirmed) or 'none'}.</p>")
         v.append(f"<p>Optimised long/short book, out of sample (validation + holdout), net of costs: "
                  f"<b>Sharpe {oos['sharpe']:.2f}</b> (95% CI {o['sharpe_ci_lo']:.2f} to {o['sharpe_ci_hi']:.2f}), "
                  f"return {oos['ann_return']:.1%}/yr at {oos['ann_vol']:.1%} vol. "
@@ -222,15 +230,32 @@ def write_report(res) -> Path:
         h.append(_table(o.rename(columns={"psr": "P(Sharpe>0)", "dsr": "Deflated Sharpe prob.",
                                           "sr0_ann": "Sharpe hurdle from luck", "sharpe_ci_lo": "Sharpe CI low",
                                           "sharpe_ci_hi": "Sharpe CI high"}), default="{:.2f}"))
-        h.append(f"<p>The deflated Sharpe probability discounts for having tried {len(res.signals)} signals, for "
+        tried = ("a single pre-specified composite (no selection on this data)" if cfg.research.signals_override
+                 else f"{len(res.signals)} signals")
+        h.append(f"<p>The deflated Sharpe probability discounts for having tried {tried}, for "
                  "non-normal returns and for sample length. The confidence interval is a block bootstrap.</p>")
         if "optimised_confirmed" in res.backtests:
             h.append("<p><b>Caveat on the validation-confirmed book:</b> it drops signals whose IC turned negative "
                      "in validation, so its validation-period numbers are selected in-sample. Only its holdout "
                      "row is clean.</p>")
 
+    n_sec = 4 if res.backtests else 2
+    if res.stress:
+        st_fmt = {"sharpe": "{:.2f}", "ann_return": "{:.1%}", "alpha_ann": "{:.1%}", "alpha_t": "{:.2f}"}
+        pl = res.stress["placebo"]
+        h.append(f"<h2>{n_sec}. Stress tests (optimised book)</h2>")
+        h.append("<p>Run after the fact as diagnostics; none of them was used to choose anything. Cost and lag "
+                 "tables are out of sample (validation + holdout).</p>")
+        h.append("<p><b>Trading cost per unit traded</b></p>" + _table(res.stress["cost"], st_fmt))
+        h.append("<p><b>Execution delay after the signal</b></p>" + _table(res.stress["lag"], st_fmt))
+        h.append("<p><b>By decade (full history, net)</b></p>" + _table(res.stress["decade"], st_fmt))
+        h.append(f"<p><b>Placebo.</b> The signal was randomly reassigned to other assets in the same group "
+                 f"{pl['n']} times. The real signal's out-of-sample Sharpe in an unoptimised signal-weighted book is "
+                 f"{pl['real_sharpe']:.2f}; the fake signals average {pl['null_mean']:.2f} with a 95th percentile of "
+                 f"{pl['null_p95']:.2f}. Share of fakes that do at least as well: <b>{pl['p_value']:.2f}</b>.</p>")
+        n_sec += 1
     # ------------------------------------------------------------ data quality
-    h.append(f"<h2>{4 if res.backtests else 2}. Data quality</h2>")
+    h.append(f"<h2>{n_sec}. Data quality</h2>")
     if cfg.universe == "sp500":
         c = res.diagnostics["coverage_by_year"]
         h.append(f"<p>Membership is point-in-time (as of {md.membership_asof.date()}), but Yahoo Finance no longer "
@@ -252,6 +277,12 @@ def write_report(res) -> Path:
             h.append(f"<p>Size of the bias: the equal-weight return of the names we can see beats the investable "
                      f"equal-weight S&amp;P 500 ETF (RSP) by <b>{gap:.1%} per year</b> since "
                      f"{res.diagnostics['ew_vs_rsp_start']}.</p>")
+    elif cfg.universe == "etfs":
+        n0 = int(md.member.loc[cfg.split.research_start:].iloc[0].sum())
+        h.append(f"<p>Yahoo Finance adjusted prices for a fixed list of {len(md.tickers)} ETFs; {n0} existed at the "
+                 "start of the test and the rest enter as they list. These are funds that exist today, so a "
+                 "small survivorship tilt remains (closed ETFs are absent). Shorting is assumed available at the "
+                 "stated borrow fee.</p>")
     else:
         h.append("<p>These portfolios are built by Ken French from CRSP, which includes delisted stocks, so there "
                  "is no survivorship bias. They are not directly tradable: implementation would use sector ETFs or "

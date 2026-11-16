@@ -10,6 +10,7 @@ uv run qrp run -c config/industries.yaml    # survivorship-free universe
 uv run qrp run -c config/sp500.yaml         # single stocks, price/volume signals
 uv run qrp run -c config/sp500_fundamentals.yaml   # + SEC EDGAR fundamentals (first run downloads ~10 min)
 uv run qrp run -c config/french_portfolios.yaml    # 124 survivorship-free portfolios
+uv run qrp run -c config/etf_momentum.yaml --stress  # tradable ETF momentum book + stress tests
 uv run qrp trend                            # cross-asset ETF trend following (time-series)
 uv run qrp signals                          # list candidate signals
 uv run pytest                               # look-ahead and engine integrity tests
@@ -91,6 +92,13 @@ Each added signal raises the multiple-testing bar for all the others.
 | 49 industries | 6 momentum-type | 0.23 | t = 0.7 |
 | 124 French portfolios | 6 momentum-type | 0.25 | t = 0.6 |
 | ETF trend following | none | - | - |
+| **ETF momentum (signals fixed in advance)** | not applicable | **0.48** (2013-2026) | t = 0.8 |
 
-No study has produced statistically meaningful alpha. The consistent positive result is that
+No study has produced statistically meaningful alpha.
+
+The one usable result is the **ETF momentum book** (`config/etf_momentum.yaml`): three momentum
+signals chosen on Ken French industry data up to 2012, applied unchanged to 36 tradable sector,
+industry and style ETFs. From 2013 it earns 4.8%/yr at 10% volatility net of costs with about
+2.8x annual turnover. It is a harvest of the momentum premium (loading 0.38 on the momentum
+factor), not alpha, and its Sharpe confidence interval is wide (0.02 to 0.98). The consistent positive result is that
 optimised construction (risk model + turnover control) beats naive long/short books after costs.

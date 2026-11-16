@@ -34,6 +34,8 @@ class RunResult:
     stats: pd.DataFrame = field(default_factory=pd.DataFrame)       # index (strategy, part)
     oos: dict = field(default_factory=dict)
     diagnostics: dict = field(default_factory=dict)
+    composite_z: pd.DataFrame | None = None
+    stress: dict = field(default_factory=dict)
 
 
 def _part_mask(idx: pd.DatetimeIndex, part: str, cfg: Config) -> np.ndarray:
@@ -71,6 +73,11 @@ def run(cfg: Config) -> RunResult:
     val = summary_table(sig, "validation")
     # Second gate: a discovery-selected signal must keep its sign in validation.
     confirmed = [n for n in chosen if val.loc[n, "ic_mean"] > 0]
+    fixed = list(cfg.research.signals_override)
+    if fixed:
+        chosen = confirmed = fixed
+        sel["selected"] = [n in fixed for n in sel.index]
+        log.info("signals fixed in advance (no selection on this universe): %s", fixed)
     log.info("selected on discovery: %s", chosen)
     log.info("confirmed on validation: %s", confirmed)
     res = RunResult(cfg, md, sig, sel, chosen, confirmed, signal_correlation(sig, cfg))
@@ -93,6 +100,7 @@ def run(cfg: Config) -> RunResult:
     books: dict[str, pd.DataFrame] = {}
     if chosen:
         z = composite(raws, chosen, md, cfg, rd)
+        res.composite_z = z
         books["optimised"] = build_optimised(z, md, cfg)
         books["quantile_ls"] = build_quantile(z, cfg)
         books["signal_weighted"] = build_signal_weighted(z, cfg)
@@ -108,7 +116,7 @@ def run(cfg: Config) -> RunResult:
         m = _part_mask(bt.net.index, "out_of_sample", cfg)
         r = bt.net[m]
         lo, hi = bootstrap_sharpe_ci(r)
-        res.oos[name] = {**deflated_sharpe(r, n_trials=len(sig)), "sharpe_ci_lo": lo, "sharpe_ci_hi": hi}
+        res.oos[name] = {**deflated_sharpe(r, n_trials=1 if fixed else len(sig)), "sharpe_ci_lo": lo, "sharpe_ci_hi": hi}
     if stats:
         res.stats = pd.concat(stats, names=["strategy", "part"])
     return res
@@ -129,3 +137,19 @@ def save(res: RunResult) -> None:
             "n_candidate_signals": len(res.signals),
             "diagnostics": {k: v for k, v in res.diagnostics.items() if not isinstance(v, pd.Series)}}
     (out / "run.json").write_text(json.dumps(meta, indent=2, default=str))
+
+
+def run_stress(res: RunResult, n_placebo: int = 200) -> None:
+    """Stress the optimised book. Diagnostic only - nothing here feeds back into choices."""
+    from .research.robustness import by_decade, cost_sensitivity, lag_sensitivity, placebo_test
+    bt = res.backtests["optimised"]
+    res.stress = {
+        "cost": cost_sensitivity(bt.weights, res.md, res.cfg),
+        "lag": lag_sensitivity(bt.weights, res.md, res.cfg),
+        "decade": by_decade(bt.net, res.md),
+        "placebo": placebo_test(res.composite_z, res.md, res.cfg, n=n_placebo),
+    }
+    out = res.cfg.path(res.cfg.report_dir)
+    for k in ("cost", "lag", "decade"):
+        res.stress[k].to_csv(out / f"stress_{k}.csv")
+    (out / "stress_placebo.json").write_text(json.dumps(res.stress["placebo"], indent=2))

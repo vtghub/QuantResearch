@@ -11,6 +11,7 @@ def main() -> None:
     ap.add_argument("command", choices=["ingest", "run", "signals", "trend"])
     ap.add_argument("--config", "-c", default=None, help="YAML overrides (see config/)")
     ap.add_argument("--refresh", action="store_true", help="re-download cached data")
+    ap.add_argument("--stress", action="store_true", help="also run stress tests on the optimised book")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     warnings.filterwarnings("ignore", category=RuntimeWarning)
@@ -36,6 +37,9 @@ def main() -> None:
         from .report.html import write_report
         res = run(cfg)
         save(res)
+        if args.stress and "optimised" in res.backtests:
+            from .pipeline import run_stress
+            run_stress(res)
         path = write_report(res)
         if not res.stats.empty:
             cols = ["ann_return", "ann_vol", "sharpe", "gross_sharpe", "max_drawdown", "alpha_ann", "alpha_t", "turnover_ann"]

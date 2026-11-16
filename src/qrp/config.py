@@ -25,6 +25,13 @@ class DataConfig:
     # SEC asks automated clients to identify themselves; override with env QRP_SEC_USER_AGENT
     sec_user_agent: str = "qrp-research-client/0.1 (academic research script)"
     max_abs_daily_return: float = 0.80  # larger moves are treated as bad ticks and nulled
+    # Tradable universe for universe="etfs": group -> tickers (fixed list, funds enter as they list)
+    etf_groups: dict = field(default_factory=lambda: {
+        "sector": ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY", "XLRE", "XLC"],
+        "industry": ["IYR", "IBB", "SMH", "IYT", "IGV", "IYZ", "XBI", "XHB", "XME", "XRT", "XOP", "KBE",
+                     "KRE", "ITB", "ITA", "IHI", "GDX", "OIH"],
+        "style": ["IWB", "IWM", "IJH", "IWD", "IWF", "IWN", "IWO"],
+    })
 
 
 @dataclass
@@ -47,6 +54,9 @@ class ResearchConfig:
     select_alpha: float = 0.05         # FDR level (Benjamini-Hochberg) on discovery IC t-stats
     max_pairwise_corr: float = 0.70    # drop redundant signals from the composite
     nw_lags: int = 6
+    # If set, these signals are used as-is and NO selection is done on this universe
+    # (for carrying a signal chosen on one dataset over to another).
+    signals_override: list = field(default_factory=list)
 
 
 @dataclass

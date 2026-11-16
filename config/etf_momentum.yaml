@@ -1,0 +1,21 @@
+# Tradable version of the momentum book: sector, industry and style ETFs.
+# NO signal selection happens here. The three signals are the validation-confirmed set
+# from the 49-industry study (chosen with data up to 2012), so "discovery" below is only
+# a label for the not-clean period; validation + holdout (2013 onward) is the clean test.
+# All settings were fixed before any ETF result was computed.
+universe: etfs
+report_dir: reports/etf_momentum
+data:
+  start: "1999-06-01"
+split:
+  research_start: "2001-01-01"
+  discovery_end: "2012-12-31"
+  validation_end: "2019-12-31"
+research:
+  signals_override: [high_52w, mom_12_1, mom_smooth]
+  sector_neutral: false
+  min_names: 15
+portfolio:
+  max_weight: 0.10
+  n_stat_factors: 5
+  sector_bound: 0.25
