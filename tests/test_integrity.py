@@ -162,3 +162,52 @@ def test_paper_stop_rules():
     assert stop_status(pd.Series([1.0, 0.7, 1.2, 1.3], i), None, cfg)["stop"]
     gap = stop_status(pd.Series([1.0, 1.0, 1.0, 1.05], i), pd.Series([1.0, 1.0, 1.0, 1.02], i), cfg)
     assert gap["stop"] and gap["backtest_gap"] == pytest.approx(0.03)
+
+
+def _quarter_facts():
+    """One company, fiscal year = calendar year, net income 10 per quarter plus a known
+    pattern. 10-Qs carry the quarter and the year-to-date total; the 10-K only the year."""
+    rows = []
+    val = lambda y, k: 10.0 + k + (y - 2010) * (1 + 0.5 * k) + (5.0 if (y, k) == (2014, 2) else 0.0)
+    for y in range(2010, 2015):
+        ytd = 0.0
+        for k in range(1, 5):
+            start = pd.Timestamp(y, 3 * k - 2, 1)
+            end = start + pd.offsets.QuarterEnd(0)
+            filed = end + pd.Timedelta(days=60 if k == 4 else 35)
+            ytd += val(y, k)
+            if k < 4:
+                rows.append(("AAA", "net_income", 0, start, end, val(y, k), filed))
+            if k > 1:
+                rows.append(("AAA", "net_income", 0, pd.Timestamp(y, 1, 1), end, ytd, filed))
+    return pd.DataFrame(rows, columns=["ticker", "item", "prio", "start", "end", "val", "filed"]), val
+
+
+def test_quarterly_surprise_is_point_in_time():
+    from qrp.data.edgar import SURPRISE_LIFE, quarterly_values, surprise_events, surprise_panels
+    facts, val = _quarter_facts()
+    q = quarterly_values(facts, "net_income").set_index("end")
+    assert len(q) == 20
+    # Q4 is derived (year - nine months) and only known when the 10-K is filed
+    assert q.loc["2012-12-31", "val"] == pytest.approx(val(2012, 4))
+    assert q.loc["2012-12-31", "filed"] == pd.Timestamp("2013-03-01")
+
+    ev = surprise_events(facts, "net_income").set_index("end")
+    # first surprise needs 4 earlier seasonal changes: 2011 Q1-Q4 -> first event is 2012 Q1
+    assert ev.index.min() == pd.Timestamp("2012-03-31")
+    prior = [val(y, k) - val(y - 1, k) for y, k in ((2012, 2), (2012, 3), (2012, 4), (2013, 1),
+                                                    (2013, 2), (2013, 3), (2013, 4), (2014, 1))]
+    expect = (val(2014, 2) - val(2013, 2)) / np.std(prior, ddof=1)
+    assert ev.loc["2014-06-30", "surprise"] == pytest.approx(expect)
+
+    cal = pd.bdate_range("2011-01-03", "2015-06-30")
+    filed = pd.Timestamp("2014-08-04")                               # 2014 Q2 10-Q
+    full = surprise_panels(facts, cal, pd.Index(["AAA"]))["sue_ni"]["AAA"]
+    assert full.loc[filed] != pytest.approx(expect)                  # not usable on the filing day
+    assert full.loc[filed + pd.offsets.BDay(1)] == pytest.approx(expect)
+    # a filing that has not happened yet changes nothing that came before it
+    early = surprise_panels(facts[facts["filed"] < filed], cal, pd.Index(["AAA"]))["sue_ni"]["AAA"]
+    pd.testing.assert_series_equal(full.loc[:filed], early.loc[:filed])
+    # the surprise expires: after the last filing it runs out SURPRISE_LIFE days later
+    last = full.dropna().index[-1]
+    assert len(cal[(cal > pd.Timestamp("2015-03-02")) & (cal <= last)]) == SURPRISE_LIFE

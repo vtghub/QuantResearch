@@ -1,0 +1,38 @@
+# PRE-REGISTERED STUDY: post-earnings-announcement drift in the S&P 500.
+# Everything below was fixed and committed on 2026-11-16, before any earnings-surprise
+# signal had been computed against returns. The run is done once. No variants afterwards.
+#
+# Hypothesis (sign fixed by Bernard & Thomas 1989; Jegadeesh & Livnat 2006): stocks with a
+# positive earnings or revenue surprise keep outperforming for about a quarter.
+#
+# Family tested (2 signals, nothing else from the library):
+#   sue           seasonal change in quarterly net income (quarter vs same quarter a year
+#                 earlier), divided by the standard deviation of the previous 8 such
+#                 changes (at least 4 needed)
+#   rev_surprise  the same construction on quarterly revenue
+# Data rules: first-reported values only; Q4 = fiscal year minus nine-month total; the
+# value is usable from the trading day after the SEC filing date and expires 75 trading
+# days later. No analyst estimates (not free), no announcement dates (not in XBRL).
+#
+# Pass rule (the platform's standard one):
+#   1. discovery: one-sided rank-IC t-test, Benjamini-Hochberg at 5% across the 2 signals
+#   2. validation: mean IC must stay positive
+#   3. holdout: reported once, used for nothing
+# "Meaningful alpha" = the optimised book's out-of-sample FF5+UMD alpha has t > 2.
+#
+# Known handicaps, stated in advance:
+#   - the 10-Q/10-K filing date trails the earnings press release by days to weeks, so the
+#     strongest part of the drift is already gone when the signal switches on
+#   - the drift is documented to be weak in large, liquid stocks since the 2000s
+#   - the universe misses about half of delisted S&P 500 members (survivorship)
+# A null result is therefore the expected outcome and will be reported as such.
+universe: sp500
+report_dir: reports/sp500_pead
+data:
+  fundamentals: true
+split:
+  research_start: "2010-07-01"
+  discovery_end: "2017-12-31"
+  validation_end: "2021-12-31"
+research:
+  candidates: [sue, rev_surprise]

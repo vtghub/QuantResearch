@@ -314,6 +314,8 @@ def load(cfg: Config) -> MarketData:
         from . import edgar
         if not (cache / "edgar_facts.parquet").exists():
             ingest(cfg)
-        events = edgar.point_in_time_events(pd.read_parquet(cache / "edgar_facts.parquet"))
+        facts = pd.read_parquet(cache / "edgar_facts.parquet")
+        events = edgar.point_in_time_events(facts)
         md.fundamentals = edgar.build_panels(events, pd.read_parquet(cache / "splits.parquet"), cal, prices.columns)
+        md.fundamentals.update(edgar.surprise_panels(facts, cal, prices.columns))
     return md

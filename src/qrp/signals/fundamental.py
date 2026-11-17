@@ -72,3 +72,13 @@ def low_issuance(md):
 @signal("small_size", "Negative log market cap (Banz 1981)")
 def small_size(md):
     return -np.log(market_cap(md))
+
+
+@signal("sue", "Standardised seasonal change in quarterly net income, for 75 days after the filing (Bernard-Thomas 1989)")
+def sue(md):
+    return _f(md, "sue_ni")
+
+
+@signal("rev_surprise", "Standardised seasonal change in quarterly revenue, for 75 days after the filing (Jegadeesh-Livnat 2006)")
+def rev_surprise(md):
+    return _f(md, "sue_rev")

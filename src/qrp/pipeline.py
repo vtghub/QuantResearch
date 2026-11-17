@@ -66,7 +66,7 @@ def run(cfg: Config) -> RunResult:
     md = load(cfg)
     log.info("universe=%s  %d dates x %d names  (%s .. %s)", cfg.universe, *md.prices.shape,
              md.dates[0].date(), md.dates[-1].date())
-    raws = compute_all(md)
+    raws = compute_all(md, list(cfg.research.candidates) or None)
     sig = evaluate_all(raws, md, cfg)
     sig = {n: r for n, r in sig.items() if "discovery" in r.summary.index}
     chosen, sel = select_signals(sig, cfg)

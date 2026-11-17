@@ -122,6 +122,19 @@ whether the momentum premium is real. It shows whether the process runs as backt
 machine was off. Remove it with
 `Unregister-ScheduledTask -TaskName "QRP paper trading (weekly)"`.
 
+## Pre-registered study: post-earnings drift
+
+`config/sp500_pead.yaml` holds the full protocol: two signals (`sue`, `rev_surprise`), their
+sign, the data rules, the split and the pass rule. It was committed on 2026-11-16 before either
+signal had been computed against returns, and the study is run once:
+
+```bash
+uv run qrp run -c config/sp500_pead.yaml --stress
+```
+
+`research.candidates` restricts the tested family, so the multiple-testing correction covers
+exactly the signals named in advance.
+
 ## Adding a signal
 
 ```python

@@ -57,6 +57,9 @@ class ResearchConfig:
     # If set, these signals are used as-is and NO selection is done on this universe
     # (for carrying a signal chosen on one dataset over to another).
     signals_override: list = field(default_factory=list)
+    # If set, only these signals are computed and tested (the pre-registered family);
+    # selection and the multiple-testing correction then run over this list alone.
+    candidates: list = field(default_factory=list)
 
 
 @dataclass
