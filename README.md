@@ -156,8 +156,16 @@ Each added signal raises the multiple-testing bar for all the others.
 | 124 French portfolios | 6 momentum-type | 0.25 | t = 0.6 |
 | ETF trend following | none | - | - |
 | **ETF momentum (signals fixed in advance)** | not applicable | **0.48** (2013-2026) | t = 0.8 |
+| S&P 500 post-earnings drift (pre-registered, 2 signals) | none | - | - |
 
 No study has produced statistically meaningful alpha.
+
+The post-earnings drift study (`config/sp500_pead.yaml`, run once on 2026-11-16) is a null
+result. The mean rank IC is positive in all three periods for both signals but far too small
+to pass: on discovery, revenue surprise 0.018 (t = 1.5, p = 0.07) and earnings surprise 0.005
+(t = 0.7); in the holdout both are below 0.005. No portfolio was built. The handicaps named
+in the protocol (signal starts at the SEC filing, weeks after the announcement; large-cap
+universe) are the likely reason, and no variants will be tried on this data.
 
 The one usable result is the **ETF momentum book** (`config/etf_momentum.yaml`): three momentum
 signals chosen on Ken French industry data up to 2012, applied unchanged to 36 tradable sector,
