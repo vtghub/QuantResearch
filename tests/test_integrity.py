@@ -126,3 +126,23 @@ def test_fundamentals_are_point_in_time():
     assert np.isnan(p["assets_lag"]["AAA"].loc["2020-06-01"])
     assert p["net_income"]["AAA"].loc["2021-03-01"] == 10.0
     assert p["shares"]["AAA"].loc["2021-03-01"] == 100.0                       # restated for the later 2:1 split
+
+
+def test_paper_only_uses_completed_weeks():
+    import datetime as dt
+
+    from qrp.paper import completed_signal_dates, drift
+    days = pd.bdate_range("2026-11-02", "2026-11-17")                  # Mon 2 Nov .. Tue 17 Nov
+    d = lambda s: pd.Timestamp(s)
+    # Tuesday 17th: the week of the 16th is not over, so its Monday/Tuesday are not signal dates
+    assert list(completed_signal_dates(days, dt.date(2026, 11, 17))) == [d("2026-11-06"), d("2026-11-13")]
+    # on the Friday itself the week is not yet treated as complete; on Saturday it is
+    upto = days[days <= "2026-11-13"]
+    assert list(completed_signal_dates(upto, dt.date(2026, 11, 13))) == [d("2026-11-06")]
+    assert list(completed_signal_dates(upto, dt.date(2026, 11, 14))) == [d("2026-11-06"), d("2026-11-13")]
+    # holiday-shortened week: Thursday is the last trading day and becomes the signal date
+    short = days[days != "2026-11-13"]
+    assert completed_signal_dates(short, dt.date(2026, 11, 15))[-1] == d("2026-11-12")
+
+    w = drift(pd.Series({"A": 0.5, "B": -0.5}), pd.DataFrame({"A": [0.10], "B": [0.0]}))
+    assert w["A"] == pytest.approx(0.55 / 1.05) and w["B"] == pytest.approx(-0.5 / 1.05)

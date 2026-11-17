@@ -72,6 +72,29 @@ config.py            every tunable choice in one place (YAML overrides in config
 - Industry portfolios are not directly tradable; costs there are indicative.
 - Sectors for delisted names are unknown and grouped as one bucket.
 
+## Paper trading the ETF momentum book
+
+```bash
+uv run qrp paper -c config/etf_momentum.yaml --capital 100000
+```
+
+Run it once a week, on the weekend or before Monday's close. It downloads fresh prices, builds
+the target book for the last completed week with the same optimiser as the backtest, prints an
+order sheet (current drifted weights to target, in weights, dollars and shares) and updates
+`paper/etf_momentum/`:
+
+| File | Content |
+|---|---|
+| `target_weights.csv` | every logged target book, by signal date (append-only) |
+| `ledger.csv` | when each book was logged, and whether it was logged too late to trade on time |
+| `orders_<date>.csv` | the order sheet for that signal date |
+| `nav.csv` | paper net asset value, computed from the logged books with the backtest engine |
+
+Trades are assumed to fill at the close of the first trading day after the signal date, at the
+configured cost. Weeks you skip are back-filled on the next run and flagged `late`. Use
+`--dry-run` to preview without logging and `--asof YYYY-MM-DD` to pretend it is another day.
+Nothing places real orders.
+
 ## Adding a signal
 
 ```python

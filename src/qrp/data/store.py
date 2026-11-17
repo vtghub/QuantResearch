@@ -232,23 +232,33 @@ def load_benchmarks(cfg: Config) -> pd.DataFrame:
     return pd.read_parquet(cfg.path(cfg.data.cache_dir) / "benchmarks.parquet").pct_change(fill_method=None)
 
 
-def load_etfs(cfg: Config) -> MarketData:
-    """Tradable sector / industry / style ETFs (Yahoo). "Sector" = ETF group."""
+def load_etfs(cfg: Config, live: bool = False, before=None) -> MarketData:
+    """Tradable sector / industry / style ETFs (Yahoo). "Sector" = ETF group.
+
+    live=True (paper trading) always downloads fresh prices into a separate cache, keeps
+    dates beyond the factor file, and drops any bar dated on or after `before` (today),
+    because Yahoo serves a partial bar while the market is open."""
     cache: Path = cfg.path(cfg.data.cache_dir)
     cache.mkdir(parents=True, exist_ok=True)
     tickers = [t for ts in cfg.data.etf_groups.values() for t in ts]
-    if not (cache / "etf_universe_adj_close.parquet").exists():
+    stem = "etf_live" if live else "etf_universe"
+    if live or not (cache / f"{stem}_adj_close.parquet").exists():
         px = fetch_prices(tickers, cfg)
         for f, n in (("Adj Close", "adj_close"), ("Close", "close"), ("Volume", "volume")):
-            px[f].to_parquet(cache / f"etf_universe_{n}.parquet")
+            px[f].to_parquet(cache / f"{stem}_{n}.parquet")
     if not (cache / "french.parquet").exists():
         ingest(cfg)
-    prices = pd.read_parquet(cache / "etf_universe_adj_close.parquet").reindex(columns=tickers).dropna(axis=1, how="all")
-    close = pd.read_parquet(cache / "etf_universe_close.parquet").reindex_like(prices)
-    volume = pd.read_parquet(cache / "etf_universe_volume.parquet").reindex_like(prices)
+    prices = pd.read_parquet(cache / f"{stem}_adj_close.parquet").reindex(columns=tickers).dropna(axis=1, how="all")
+    close = pd.read_parquet(cache / f"{stem}_close.parquet").reindex_like(prices)
+    volume = pd.read_parquet(cache / f"{stem}_volume.parquet").reindex_like(prices)
     factors = pd.read_parquet(cache / "french.parquet")
     prices = prices.loc[prices.index >= pd.Timestamp(cfg.data.start)]
-    prices = prices.loc[prices.index.isin(factors.index)]
+    if live:
+        prices = prices.loc[prices.notna().sum(axis=1) >= 5]
+        if before is not None:
+            prices = prices.loc[prices.index < pd.Timestamp(before)]
+    else:
+        prices = prices.loc[prices.index.isin(factors.index)]
     close, volume = close.loc[prices.index], volume.loc[prices.index]
     rets = prices.pct_change(fill_method=None)
     rets = rets.mask(rets.abs() > cfg.data.max_abs_daily_return)

@@ -92,15 +92,16 @@ def rebalance_dates(md: MarketData, cfg: Config) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(last.values)
 
 
-def build_optimised(z: pd.DataFrame, md: MarketData, cfg: Config) -> pd.DataFrame:
-    """Target weights on each rebalance date (rows of z)."""
+def build_optimised(z: pd.DataFrame, md: MarketData, cfg: Config, w_init: pd.Series | None = None) -> pd.DataFrame:
+    """Target weights on each rebalance date (rows of z). `w_init` is the book held
+    before the first date (default: flat), which matters through the turnover penalty."""
     pc = cfg.portfolio
     beta_all, _ = beta_and_residuals(md)
     pos = {d: i for i, d in enumerate(md.dates)}
     sector_code = pd.Series(pd.factorize(md.sectors)[0], index=md.sectors.index)
     horizon = cfg.research.horizon_days
     weights = {}
-    w_prev = pd.Series(dtype=float)
+    w_prev = pd.Series(dtype=float) if w_init is None else w_init[w_init != 0].astype(float)
     fails = 0
     for d in z.index:
         zi = z.loc[d].dropna()
