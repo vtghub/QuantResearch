@@ -95,6 +95,33 @@ configured cost. Weeks you skip are back-filled on the next run and flagged `lat
 `--dry-run` to preview without logging and `--asof YYYY-MM-DD` to pretend it is another day.
 Nothing places real orders.
 
+### Stop rules
+
+Fixed on 2026-11-16, before the paper record had a single day of P&L. Every run checks them
+and prints `STOP RULE TRIGGERED` if either is met:
+
+1. **Drawdown.** Stop if the paper NAV falls 25% below its high (the starting capital counts
+   as a high). The backtest's worst drawdown was 28% (2001-2012) and 16% in the clean
+   2013-2026 test, so 25% means the book is behaving worse than almost all of its history.
+2. **Gap to the backtest.** Each run re-runs the same process on today's data from the first
+   logged book. Stop if the paper return differs from that re-run by more than 2 percentage
+   points: the gap can only come from revised prices or a changed process, so a large one
+   means the record or the code can no longer be trusted.
+
+A triggered rule means stop and review; it is not cleared by the NAV recovering. The limits
+live in `PaperConfig` (`paper:` in the YAML) and should not be loosened after the fact.
+
+What the paper record cannot do: at a Sharpe ratio near 0.5, a year of results cannot show
+whether the momentum premium is real. It shows whether the process runs as backtested.
+
+### Weekly schedule
+
+`scripts/paper_weekly.ps1` runs the command and appends the output to
+`paper/etf_momentum/runs.log`. It is registered as the Windows scheduled task
+`QRP paper trading (weekly)`, Saturdays at 09:00, and runs at the next opportunity if the
+machine was off. Remove it with
+`Unregister-ScheduledTask -TaskName "QRP paper trading (weekly)"`.
+
 ## Adding a signal
 
 ```python

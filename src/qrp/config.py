@@ -81,10 +81,18 @@ class CostConfig:
 
 
 @dataclass
+class PaperConfig:
+    """Stop rules for paper trading. Fixed before the paper record began (2026-11-16)."""
+    max_drawdown: float = 0.25         # stop if paper NAV falls this far below its high (or start)
+    max_backtest_gap: float = 0.02     # stop if paper return differs from a re-run backtest by more
+
+
+@dataclass
 class Config:
     universe: str = "sp500"            # "sp500" (Yahoo, PIT membership) | "industries" (Ken French 49)
     data: DataConfig = field(default_factory=DataConfig)
     split: SplitConfig = field(default_factory=SplitConfig)
+    paper: PaperConfig = field(default_factory=PaperConfig)
     research: ResearchConfig = field(default_factory=ResearchConfig)
     portfolio: PortfolioConfig = field(default_factory=PortfolioConfig)
     costs: CostConfig = field(default_factory=CostConfig)

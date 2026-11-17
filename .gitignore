@@ -11,3 +11,6 @@ wheels/
 
 /data/
 /reports/
+
+# paper-trading run output
+*.log

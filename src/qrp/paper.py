@@ -47,6 +47,24 @@ def drift(target: pd.Series, returns: pd.DataFrame) -> pd.Series:
     return w
 
 
+def stop_status(nav: pd.Series, rerun_nav: pd.Series | None, cfg: Config) -> dict:
+    """Check the pre-set stop rules. `nav` is the paper NAV (starting capital = 1);
+    `rerun_nav` is the NAV of the same process re-run today from the first logged book."""
+    high = np.maximum(nav.cummax(), 1.0)                    # the starting capital counts as a high
+    dd = float((nav / high - 1).min())
+    out = {"worst_drawdown": dd, "drawdown_limit": -cfg.paper.max_drawdown, "reasons": []}
+    if dd <= -cfg.paper.max_drawdown:
+        out["reasons"].append(f"drawdown {dd:.1%} reached the {-cfg.paper.max_drawdown:.0%} limit")
+    if rerun_nav is not None:
+        gap = float(nav.iloc[-1] - rerun_nav.iloc[-1])
+        out.update({"backtest_gap": gap, "gap_limit": cfg.paper.max_backtest_gap})
+        if abs(gap) > cfg.paper.max_backtest_gap:
+            out["reasons"].append(f"paper return differs from the re-run backtest by {gap:+.1%} "
+                                  f"(limit {cfg.paper.max_backtest_gap:.0%})")
+    out["stop"] = bool(out["reasons"])
+    return out
+
+
 def paper_dir(cfg: Config) -> Path:
     return cfg.path("paper") / Path(cfg.report_dir).name
 
@@ -116,6 +134,14 @@ def run_paper(cfg: Config, capital: float = 100_000.0, asof: str | None = None, 
         res["nav"] = (1 + bt.net).cumprod().rename("nav")
         res["pnl"] = {"since": bt.net.index[0], "days": len(bt.net), "net_return": float(res["nav"].iloc[-1] - 1),
                       **{k: v for k, v in perf_stats(bt.net).items() if k in ("ann_vol", "sharpe", "max_drawdown")}}
+        rerun_nav = None
+        if len(all_w) > 1:
+            # Same process re-run on today's data from the first logged book. Any gap to the
+            # paper NAV comes from revised prices or a changed process, never from luck.
+            zc = composite(raws, names, md, cfg, all_w.index[1:])
+            rerun = pd.concat([all_w.iloc[[0]], build_optimised(zc, md, cfg, w_init=all_w.iloc[0])])
+            rerun_nav = (1 + run_backtest("rerun", rerun, md, cfg).net).cumprod()
+        res["stop"] = stop_status(res["nav"], rerun_nav, cfg)
 
     if not dry_run:
         out.mkdir(parents=True, exist_ok=True)
@@ -163,3 +189,11 @@ def print_paper(res: dict, capital: float) -> None:
         print(f"\npaper P&L since {p['since'].date()} ({p['days']} trading days): {p['net_return']:+.2%} net")
     else:
         print("\npaper P&L: starts accruing the day after the first trade")
+    s = res.get("stop")
+    if s:
+        gap = f"   gap to re-run backtest {s['backtest_gap']:+.2%} (limit {s['gap_limit']:.0%})" if "backtest_gap" in s else ""
+        print(f"stop rules: worst drawdown {s['worst_drawdown']:.1%} (limit {s['drawdown_limit']:.0%}){gap}"
+              f"   ->  {'STOP' if s['stop'] else 'ok'}")
+        if s["stop"]:
+            print("\n*** STOP RULE TRIGGERED: " + "; ".join(s["reasons"]) + ". ***")
+            print("*** Stop trading this book and review before doing anything else. ***")

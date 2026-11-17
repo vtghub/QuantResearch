@@ -146,3 +146,19 @@ def test_paper_only_uses_completed_weeks():
 
     w = drift(pd.Series({"A": 0.5, "B": -0.5}), pd.DataFrame({"A": [0.10], "B": [0.0]}))
     assert w["A"] == pytest.approx(0.55 / 1.05) and w["B"] == pytest.approx(-0.5 / 1.05)
+
+
+def test_paper_stop_rules():
+    from qrp.config import Config
+    from qrp.paper import stop_status
+    cfg = Config()
+    i = pd.bdate_range("2026-11-17", periods=4)
+    ok = stop_status(pd.Series([0.99, 1.02, 0.95, 1.00], i), pd.Series([0.99, 1.02, 0.95, 1.01], i), cfg)
+    assert not ok["stop"] and ok["worst_drawdown"] == pytest.approx(0.95 / 1.02 - 1)
+    # a loss from the starting capital counts even though the NAV never made a high
+    dd = stop_status(pd.Series([0.9, 0.8, 0.74, 0.9], i), None, cfg)
+    assert dd["stop"] and dd["worst_drawdown"] == pytest.approx(-0.26)
+    # the breach stays on record after the NAV recovers
+    assert stop_status(pd.Series([1.0, 0.7, 1.2, 1.3], i), None, cfg)["stop"]
+    gap = stop_status(pd.Series([1.0, 1.0, 1.0, 1.05], i), pd.Series([1.0, 1.0, 1.0, 1.02], i), cfg)
+    assert gap["stop"] and gap["backtest_gap"] == pytest.approx(0.03)
